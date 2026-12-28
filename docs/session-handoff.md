@@ -1,6 +1,27 @@
 # Session Handoff
 
-Last updated: 2026-08-21
+Latest engineering checkpoint: 2026-11-09. Older operational sections below remain historical and require live verification.
+
+## Specification Traceability — Phase 1
+
+- Completed the canonical `specs/traceability.json` register: 176 distinct
+  definitions, six feature-navigation chains, 83 mapped pytest nodes and 13
+  native cases. Generated report: `docs/traceability.md`; schema and maintenance
+  commands: `docs/traceability-schema.md`.
+- `scripts/check_traceability.py check` validates inventory, references, pytest
+  collection and generated-report freshness. It validates mapping integrity,
+  not compliance or test adequacy. Twenty-one active FR/SEC entries lack an AC
+  or TEST link and retain explicit rationales/follow-ups. Unknown is not missing.
+- Independent final verification: 162 Python tests passed with 82.43% hub
+  coverage; new-tool Ruff lint/format, traceability check and repository
+  identifier scan passed. Before these documentation updates, the original
+  tracked diff fingerprint matched the captured pre-phase baseline exactly.
+- Baseline firmware: 24 native cases passed and compilation succeeded. Static
+  analysis exited zero but emitted a HIGH ArduinoJson preprocessing error;
+  it is qualified, not clean. No new firmware or runtime behavior was deployed.
+- Next is Phase 2 of `docs/spec-alignment-implementation-plan.md`; not yet
+  authorized. No commits, pushes, service restarts, MQTT commands or hardware
+  operations were performed. Preserve all pre-existing local changes.
 
 ## Pi3 External Watchdog
 

@@ -1,5 +1,83 @@
 # Progress Log
 
+## 2026-11-09
+
+### Specification Traceability Register — Phase 1
+
+- Added the canonical register, deterministic generated report, schema guide,
+  generator/validator and 20 focused tests. All 176 normative definitions are
+  represented once; six feature chains link reviewed implementation and
+  verification references. Twenty-one active FR/SEC entries retain explicit
+  missing AC/TEST-link gaps and follow-up work; mapping integrity is not
+  product compliance.
+- Independent verification: traceability check passed with 162 pytest nodes
+  collected, full Python suite passed 162 tests at 82.43% hub coverage, new
+  Python files passed Ruff lint/format, and repository identifier scan passed.
+- Baseline firmware native cases: 24 passed; firmware build succeeded. Static
+  analysis reported success but emitted a HIGH ArduinoJson preprocessing error;
+  recorded as qualified, not clean. Historical evidence remains historical.
+- Existing user changes were preserved. No production-code or CI changes,
+  commits, pushes, service restarts, MQTT commands or device actions were made.
+
+
+## 2026-11-06
+
+### Door Sensor Wiring Repair Follow-up
+
+- The operator reported repairing a wire issue on the previously stale
+  door-location node. At 21:41 CST, its telemetry was fresh at sequence 9
+  with zero cumulative DHT read errors since restart.
+- The fleet remained at 21/22 fresh: one power-replaced outdoor node continued
+  reporting at sequence 54 with zero DHT errors, while the other was stale
+  for about 50 minutes at sequence 51 with 57 DHT read errors recorded.
+  Power replacement alone has therefore not established durable recovery
+  for both outdoor nodes. No remote device or service changes were made.
+
+### Outdoor Sensor Power Replacement Check
+
+- The operator reported replacing power for the two previously stale outdoor
+  nodes. Read-only verification at 14:23 CST found both reporting fresh
+  telemetry again, at sequences 7 and 8, with zero cumulative DHT read errors
+  and zero new read/filter errors since their restarts. Both reported RSSI
+  of -64 dBm. This is a recovery baseline, not proof of long-term stability
+  or confirmation that power was the sole root cause.
+- The fleet API returned 22 records, 21 fresh; a separate door-location node
+  remained stale. The broker, collector, dashboard, and external watchdog
+  services were active, and the watchdog independently reported 21/22 fresh.
+- No firmware, MQTT configuration, service restart, or relay action was made.
+
+## 2026-10-11
+
+### Desktop Dashboard Scrolling
+
+- Restored normal vertical page scrolling for desktop browsers when dashboard
+  content is taller than the available viewport.
+- Kept the manual dashboard tabs, compact 1080p layout, responsive phone
+  behavior, and independently scrollable `Manage Devices` overlay.
+
+## 2026-09-05
+
+### Manual Dashboard Views
+
+- Replaced the dashboard's automatic four-view rotation and `Pause Views`
+  control with manual view tabs for House, Devices, Graph, and Readings.
+- Removed dashboard view-change scroll calls and changed the main dashboard
+  shell to a fixed-height, no-page-scroll viewport while keeping live data
+  refresh active.
+- Changed the `Manage Devices` panel to open as a fixed overlay so device
+  mapping remains usable without scrolling the main dashboard.
+
+### Watchdog Uptime Tracking
+
+- Added PiServer boot-time metadata to `post_reboot_check` monitoring events
+  using `/proc/stat btime`.
+- Updated Pi3 watchdog journal import so relay activation events include
+  `targetUptimeSeconds`, a readable `targetUptime`, and the boot evidence used
+  when a prior post-reboot check is available.
+- Updated the System Health watchdog row to display the uptime on enriched
+  relay events. Operator-reported intentional reboots remain separate from
+  watchdog relay recoveries.
+
 ## 2026-08-21
 
 ### Internet Outside Temperature History

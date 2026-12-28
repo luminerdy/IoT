@@ -78,6 +78,11 @@ PYTHONPATH=app python3 -m iot_home.post_reboot_check \
 
 The command also records the current post-reboot health check. It is read-only
 except for inserting `monitoring_events` rows in SQLite.
+New post-reboot checks store PiServer's `/proc/stat` boot time. Imported
+watchdog activation events use that boot evidence to include PiServer uptime at
+the trigger in `details_json` as `targetUptimeSeconds` and `targetUptime`.
+Operator-initiated reboots should be documented separately from watchdog relay
+recoveries so uptime-to-failure remains meaningful.
 
 Install or refresh the boot-time recorder:
 

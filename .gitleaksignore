@@ -1,0 +1,5 @@
+# Reviewed false positive: this exact historical line stores the SHA-256
+# digest of the public firmware/include/secrets.sample.h template, not a key.
+# Keep the exception commit/file/rule/line-specific; do not ignore future hashes
+# or the traceability register as a whole.
+50cd98642bce7aa26b5df419e42866d326b36a66:specs/traceability.json:generic-api-key:33

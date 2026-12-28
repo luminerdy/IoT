@@ -23,8 +23,15 @@ jobs:
         run: ruff check app scripts tests tools
       - name: Ruff format
         run: ruff format --check app scripts tests tools
+      - name: Permit read-only isolated broker fixtures under AppArmor
+        run: |
+          if test -f /etc/apparmor.d/mosquitto; then
+            printf 'owner "%s/iot-tests/**" r,\nowner "%s/deploy/mosquitto/iot-home-per-device.acl" r,\n' \
+              "$RUNNER_TEMP" "$GITHUB_WORKSPACE" | sudo tee -a /etc/apparmor.d/local/mosquitto
+            sudo apparmor_parser -r /etc/apparmor.d/mosquitto
+          fi
       - name: Test Python with coverage
-        run: pytest
+        run: pytest --basetemp="$RUNNER_TEMP/iot-tests"
       - name: Diagnose isolated broker confinement on failure
         if: failure()
         run: |

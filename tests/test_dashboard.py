@@ -53,6 +53,17 @@ def test_dashboard_page_keeps_attic_and_thermal_sorting_contract() -> None:
     assert 'id="pi-temperature"' in html
     assert 'id="post-reboot-status"' in html
     assert 'id="watchdog-status"' in html
+    assert 'id="view-tabs"' in html
+    assert 'role="tablist"' in html
+    assert "function buildViewTabs()" in html
+    assert "setInterval(rotateView" not in html
+    assert "Pause Views" not in html
+    assert "window.scrollTo" not in html
+    assert "\n      height: 100vh;" not in html
+    assert "overflow-y: auto;" in html
+    assert "min-height: 580px;" in html
+    assert "@media (max-width: 960px), (pointer: coarse)" in html
+    assert "min-height: 100vh;" in html
     assert 'fetch("/api/system"' in html
     assert 'fetch("/api/weather"' in html
     assert "fetch(`/api/weather/history?hours=${state.hours}&limit=50000`" in html

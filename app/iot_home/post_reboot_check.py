@@ -11,6 +11,7 @@ import subprocess
 import urllib.error
 import urllib.request
 from contextlib import closing
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
@@ -34,6 +35,50 @@ class CheckResult(NamedTuple):
     ok: bool
     message: str
     details: dict
+
+
+def parse_timestamp(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    if value.endswith("Z"):
+        value = value[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
+
+
+def format_timestamp(value: datetime | None) -> str | None:
+    if value is None:
+        return None
+    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def format_duration(seconds: int) -> str:
+    remaining = max(0, int(seconds))
+    days, remaining = divmod(remaining, 86400)
+    hours, remaining = divmod(remaining, 3600)
+    minutes, _ = divmod(remaining, 60)
+    parts = []
+    if days:
+        parts.append(f"{days}d")
+    if hours or days:
+        parts.append(f"{hours}h")
+    parts.append(f"{minutes}m")
+    return " ".join(parts)
+
+
+def current_boot_time() -> datetime | None:
+    try:
+        for line in Path("/proc/stat").read_text(encoding="utf-8").splitlines():
+            if line.startswith("btime "):
+                return datetime.fromtimestamp(int(line.split()[1]), tz=UTC)
+    except (OSError, ValueError, IndexError):
+        return None
+    return None
 
 
 def run_command(command: list[str], timeout: int = 20) -> subprocess.CompletedProcess[str]:
@@ -162,6 +207,7 @@ def record_post_reboot_check(
         check_db_maintenance(),
     ]
     status = overall_status(results)
+    boot_time = current_boot_time()
     with closing(connect(db_path)) as conn:
         init_db(conn)
         return record_monitoring_event(
@@ -173,7 +219,11 @@ def record_post_reboot_check(
             message="post-reboot verification passed"
             if status == "ok"
             else "post-reboot verification has warnings",
-            details={"checks": [result._asdict() for result in results]},
+            details={
+                "checks": [result._asdict() for result in results],
+                "targetBootTime": format_timestamp(boot_time),
+                "targetBootSource": "/proc/stat btime" if boot_time else None,
+            },
         )
 
 
@@ -192,6 +242,54 @@ def parse_watchdog_relay_events(text: str) -> list[dict]:
             }
         )
     return events
+
+
+def latest_target_boot_before(conn: sqlite3.Connection, timestamp: str) -> dict | None:
+    row = conn.execute(
+        """
+        SELECT created_at, details_json
+        FROM monitoring_events
+        WHERE event_type = 'post_reboot_check'
+          AND created_at <= ?
+        ORDER BY created_at DESC, id DESC
+        LIMIT 1
+        """,
+        (timestamp,),
+    ).fetchone()
+    if row is None:
+        return None
+
+    details = {}
+    if row["details_json"]:
+        try:
+            details = json.loads(row["details_json"])
+        except json.JSONDecodeError:
+            details = {}
+    boot_time = parse_timestamp(details.get("targetBootTime")) or parse_timestamp(row["created_at"])
+    if boot_time is None:
+        return None
+    return {
+        "boot_time": boot_time,
+        "boot_source": details.get("targetBootSource") or "post_reboot_check created_at",
+    }
+
+
+def annotate_watchdog_event(conn: sqlite3.Connection, event: dict) -> dict:
+    details = {"journal": event["raw"]}
+    if event["message"].startswith("Activating GPIO"):
+        boot = latest_target_boot_before(conn, event["created_at"])
+        event_time = parse_timestamp(event["created_at"])
+        if boot and event_time:
+            uptime_seconds = max(0, int((event_time - boot["boot_time"]).total_seconds()))
+            details.update(
+                {
+                    "targetUptimeSeconds": uptime_seconds,
+                    "targetUptime": format_duration(uptime_seconds),
+                    "targetBootTime": format_timestamp(boot["boot_time"]),
+                    "targetBootSource": boot["boot_source"],
+                }
+            )
+    return details
 
 
 def import_watchdog_events(db_path: Path, *, ssh_target: str, since: str) -> int:
@@ -226,7 +324,7 @@ def import_watchdog_events(db_path: Path, *, ssh_target: str, since: str) -> int
                 severity="critical",
                 status="recovery",
                 message=event["message"],
-                details={"journal": event["raw"]},
+                details=annotate_watchdog_event(conn, event),
                 created_at=event["created_at"],
             )
             count += 1

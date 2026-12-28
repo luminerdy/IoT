@@ -427,21 +427,34 @@ def page() -> bytes:
       --teal: #0f766e;
     }
     * { box-sizing: border-box; }
+    html {
+      min-height: 100%;
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
     body {
       margin: 0;
       min-width: 320px;
+      min-height: 100%;
+      overflow-x: hidden;
+      overflow-y: auto;
     }
     main {
       width: min(1180px, calc(100% - 32px));
+      min-height: 100vh;
       margin: 0 auto;
-      padding: 24px 0 32px;
+      padding: 14px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow: visible;
     }
     header {
       display: flex;
       justify-content: space-between;
       align-items: flex-end;
       gap: 16px;
-      margin-bottom: 18px;
+      margin-bottom: 0;
     }
     h1 {
       margin: 0;
@@ -460,6 +473,33 @@ def page() -> bytes:
       gap: 12px;
       flex-wrap: wrap;
       justify-content: flex-end;
+    }
+    .view-tabs {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      min-height: 34px;
+      padding: 2px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #e9eef4;
+    }
+    .view-tab {
+      min-height: 28px;
+      padding: 4px 9px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: #24313d;
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .view-tab.active {
+      background: #fff;
+      color: #174ea6;
+      box-shadow: 0 1px 2px rgb(15 23 42 / 0.08);
     }
     .pill {
       display: inline-flex;
@@ -515,7 +555,8 @@ def page() -> bytes:
     }
     .summary {
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      margin-bottom: 18px;
+      margin-bottom: 0;
+      flex: 0 0 auto;
     }
     .stat, .device, .panel {
       background: var(--panel);
@@ -524,8 +565,8 @@ def page() -> bytes:
       box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
     }
     .stat {
-      padding: 14px;
-      min-height: 92px;
+      padding: 10px 12px;
+      min-height: 72px;
     }
     .label {
       color: var(--ink-soft);
@@ -534,23 +575,25 @@ def page() -> bytes:
       text-transform: uppercase;
     }
     .value {
-      margin-top: 8px;
-      font-size: 30px;
+      margin-top: 5px;
+      font-size: 24px;
       line-height: 1;
       font-weight: 760;
     }
     .subvalue {
-      margin-top: 8px;
+      margin-top: 5px;
       color: var(--ink-soft);
       font-size: 13px;
     }
     .devices {
-      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-      margin-bottom: 18px;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      margin-bottom: 0;
+      align-content: start;
+      overflow: visible;
     }
     .device {
-      padding: 10px;
-      min-height: 92px;
+      padding: 8px;
+      min-height: 76px;
     }
     .device-head {
       display: flex;
@@ -561,7 +604,7 @@ def page() -> bytes:
     }
     .device h2 {
       margin: 0;
-      font-size: 15px;
+      font-size: 14px;
       line-height: 1.2;
       letter-spacing: 0;
     }
@@ -571,8 +614,8 @@ def page() -> bytes:
       gap: 6px;
     }
     .metric {
-      min-height: 44px;
-      padding: 7px;
+      min-height: 38px;
+      padding: 5px 6px;
       border: 1px solid #e5ebf2;
       border-radius: 6px;
       background: #f8fafc;
@@ -580,7 +623,7 @@ def page() -> bytes:
     .metric strong {
       display: block;
       margin-top: 3px;
-      font-size: 16px;
+      font-size: 14px;
       line-height: 1.1;
       overflow-wrap: anywhere;
     }
@@ -597,10 +640,11 @@ def page() -> bytes:
     }
     .panel {
       overflow: hidden;
-      margin-top: 18px;
+      margin-top: 0;
     }
     .system-health {
-      margin-bottom: 18px;
+      margin-bottom: 0;
+      flex: 0 0 auto;
     }
     .health-list {
       display: grid;
@@ -611,7 +655,7 @@ def page() -> bytes:
       grid-template-columns: 170px minmax(0, 1fr) 160px;
       gap: 12px;
       align-items: center;
-      padding: 10px 14px;
+      padding: 7px 12px;
       border-top: 1px solid #e7ebf0;
       font-size: 13px;
     }
@@ -631,9 +675,12 @@ def page() -> bytes:
     .dashboard-view {
       display: none;
       min-height: 580px;
+      flex: 0 0 auto;
+      overflow: visible;
     }
-    .dashboard-view.active {
-      display: block;
+    .panel.dashboard-view.active {
+      display: flex;
+      flex-direction: column;
     }
     .dashboard-view.grid.active {
       display: grid;
@@ -644,7 +691,7 @@ def page() -> bytes:
       justify-content: space-between;
       gap: 12px;
       flex-wrap: wrap;
-      padding: 14px;
+      padding: 10px 12px;
       border-bottom: 1px solid var(--line);
     }
     .panel-head h2 {
@@ -654,7 +701,9 @@ def page() -> bytes:
     }
     .chart-wrap {
       min-height: 220px;
-      padding: 14px;
+      flex: 1 1 auto;
+      padding: 10px 12px;
+      overflow: visible;
     }
     .chart-controls {
       display: flex;
@@ -755,11 +804,17 @@ def page() -> bytes:
       flex: 0 0 auto;
     }
     .house-wrap {
-      padding: 14px;
+      min-height: 520px;
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      padding: 10px 12px;
+      overflow: visible;
     }
     .floorplan {
       position: relative;
-      min-height: 520px;
+      min-height: 0;
+      flex: 1 1 auto;
       aspect-ratio: 16 / 9;
       overflow: hidden;
       border: 1px solid #cfd8e3;
@@ -867,7 +922,7 @@ def page() -> bytes:
       align-items: center;
       gap: 12px;
       flex-wrap: wrap;
-      padding-top: 10px;
+      padding-top: 8px;
       color: var(--ink-soft);
       font-size: 13px;
     }
@@ -1040,6 +1095,8 @@ def page() -> bytes:
       text-align: center;
     }
     .table-wrap {
+      min-height: 0;
+      flex: 1 1 auto;
       overflow-x: auto;
     }
     .table-wrap table {
@@ -1056,10 +1113,19 @@ def page() -> bytes:
     .table-wrap th:nth-child(9) { width: 14%; }
     .admin-view {
       display: none;
-      margin-top: 18px;
+      position: fixed;
+      inset: 16px;
+      z-index: 20;
+      margin-top: 0;
+      overflow: hidden;
+      box-shadow: 0 18px 48px rgb(15 23 42 / 0.22);
     }
     .admin-view.active {
-      display: block;
+      display: flex;
+      flex-direction: column;
+    }
+    .admin-view .table-wrap {
+      overflow: auto;
     }
     .mapping-actions {
       display: flex;
@@ -1128,7 +1194,22 @@ def page() -> bytes:
       background: #fff7f5;
       color: #8f1d13;
     }
-    @media (max-width: 860px) {
+    @media (max-width: 960px), (pointer: coarse) {
+      html {
+        height: auto;
+        overflow-x: hidden;
+        overflow-y: auto;
+      }
+      body {
+        height: auto;
+        overflow-x: hidden;
+        overflow-y: auto;
+      }
+      main {
+        height: auto;
+        min-height: 100vh;
+        overflow: visible;
+      }
       header {
         align-items: flex-start;
         flex-direction: column;
@@ -1141,6 +1222,26 @@ def page() -> bytes:
       }
       .device-toggles {
         grid-template-columns: 1fr;
+      }
+      .dashboard-view {
+        flex: none;
+        overflow: visible;
+      }
+      .panel.dashboard-view.active {
+        display: block;
+      }
+      .dashboard-view.grid.active {
+        display: grid;
+      }
+      .devices {
+        overflow: visible;
+      }
+      .chart-wrap,
+      .house-wrap {
+        overflow: visible;
+      }
+      .table-wrap {
+        overflow-x: auto;
       }
       .floorplan {
         min-height: 720px;
@@ -1201,7 +1302,7 @@ def page() -> bytes:
         <span class="pill" id="last-refresh">Waiting for data</span>
         <span class="pill" id="pi-temperature">Pi --</span>
         <span class="pill view-status" id="view-status"></span>
-        <button class="toolbar-button" id="rotation-toggle" type="button" aria-pressed="false">Pause Views</button>
+        <div class="view-tabs" id="view-tabs" role="tablist" aria-label="Dashboard views"></div>
         <button class="toolbar-button primary" id="admin-toggle" type="button" aria-pressed="false">Manage Devices</button>
       </div>
     </header>
@@ -1355,7 +1456,6 @@ def page() -> bytes:
       floorplanBackgroundImage: null,
       floorplanZones: [],
       activeViewIndex: 0,
-      rotationPaused: false,
       adminOpen: false,
       mappings: [],
       system: null,
@@ -1446,10 +1546,15 @@ def page() -> bytes:
     }
 
     function setActiveView(index) {
-      state.activeViewIndex = index % dashboardViews.length;
+      state.activeViewIndex = ((index % dashboardViews.length) + dashboardViews.length) % dashboardViews.length;
       const active = dashboardViews[state.activeViewIndex];
       for (const view of document.querySelectorAll("[data-dashboard-view]")) {
         view.classList.toggle("active", view.dataset.dashboardView === active.key);
+      }
+      for (const tab of document.querySelectorAll("[data-view-tab]")) {
+        const isActive = tab.dataset.viewTab === active.key;
+        tab.classList.toggle("active", isActive);
+        tab.setAttribute("aria-selected", String(isActive));
       }
       const status = document.getElementById("view-status");
       status.replaceChildren();
@@ -1461,18 +1566,21 @@ def page() -> bytes:
         dot.className = `view-dot${dotIndex === state.activeViewIndex ? " active" : ""}`;
         status.appendChild(dot);
       }
-      window.scrollTo({top: 0, behavior: "smooth"});
     }
 
-    function setRotationPaused(paused) {
-      state.rotationPaused = paused;
-      const toggle = document.getElementById("rotation-toggle");
-      toggle.setAttribute("aria-pressed", String(paused));
-      toggle.textContent = paused ? "Resume Views" : "Pause Views";
-    }
-
-    function rotateView() {
-      if (!state.rotationPaused && !state.adminOpen) setActiveView(state.activeViewIndex + 1);
+    function buildViewTabs() {
+      const tabs = document.getElementById("view-tabs");
+      tabs.replaceChildren();
+      for (const [index, view] of dashboardViews.entries()) {
+        const tab = document.createElement("button");
+        tab.className = "view-tab";
+        tab.type = "button";
+        tab.role = "tab";
+        tab.dataset.viewTab = view.key;
+        tab.textContent = view.label.replace(" Diagram", "").replace(" List Grid", "").replace("Temperature ", "");
+        tab.addEventListener("click", () => setActiveView(index));
+        tabs.appendChild(tab);
+      }
     }
 
     function setAdminOpen(open) {
@@ -1483,9 +1591,7 @@ def page() -> bytes:
       toggle.setAttribute("aria-pressed", String(open));
       toggle.textContent = open ? "Close Devices" : "Manage Devices";
       if (open) {
-        setRotationPaused(true);
         loadMappings();
-        panel.scrollIntoView({behavior: "smooth", block: "start"});
       }
     }
 
@@ -1612,7 +1718,11 @@ def page() -> bytes:
       const time = document.getElementById(`${prefix}-time`);
       status.className = `status ${eventStateClass(event)}`;
       if (event) {
-        message.textContent = event.message || event.eventType || emptyMessage;
+        let eventMessage = event.message || event.eventType || emptyMessage;
+        if (prefix === "watchdog" && event.details?.targetUptime) {
+          eventMessage = `${eventMessage} after ${event.details.targetUptime} uptime`;
+        }
+        message.textContent = eventMessage;
         time.textContent = relativeTime(event.createdAt);
       } else {
         message.textContent = emptyMessage;
@@ -2197,18 +2307,14 @@ def page() -> bytes:
       state.hours = Number(event.target.value) || 24;
       refresh();
     });
-    document.getElementById("rotation-toggle").addEventListener("click", () => {
-      setRotationPaused(!state.rotationPaused);
-    });
     document.getElementById("admin-toggle").addEventListener("click", () => {
       setAdminOpen(!state.adminOpen);
     });
     document.getElementById("mapping-refresh").addEventListener("click", loadMappings);
+    buildViewTabs();
     setActiveView(0);
-    setRotationPaused(false);
     refresh();
     setInterval(refresh, 3000);
-    setInterval(rotateView, 5000);
   </script>
 </body>
 </html>

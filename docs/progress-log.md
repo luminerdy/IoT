@@ -9,6 +9,11 @@ telemetry no longer rewrites device state or triggers deployment checks.
 Maintenance verifies the original ID ranges while permitting new appends.
 This entry describes candidate code, not live activation or S3 verification.
 
+Added a combined backup candidate with a lock, atomic local publication,
+an explicit snapshot restore, checksum and database verification before
+retention. Documented migration from the previous pair of cron jobs.
+Also made traceability and signing tests portable across development hosts.
+
 ## 2026-11-09
 
 ### Specification Traceability Register — Phase 1

@@ -20,7 +20,7 @@ def discover(root: Path) -> list[dict]:
     found = []
     for path in sorted((root / "specs").glob("*.md")):
         fenced = False
-        for number, line in enumerate(path.read_text().splitlines(), 1):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if line.lstrip().startswith(("```", "~~~")):
                 fenced = not fenced
             match = DEFINITION.match(line) if not fenced else None
@@ -192,7 +192,7 @@ def validate(register: dict, root: Path, nodes: set[str] | None) -> list[str]:
 
 def source_symbols(path: Path) -> set[str]:
     """Python qualified definitions; conservative C++ function/class definitions."""
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     if path.suffix == ".py":
         symbols = set()
 
@@ -231,14 +231,17 @@ def reference_errors(records: list[dict], root: Path, nodes: set[str] | None) ->
                     errors.append(f"invalid symbol {identifier}: {relative}:{ref['symbol']}")
                 if kind == "native":
                     case = re.escape(ref["case"])
-                    text = path.read_text()
+                    text = path.read_text(encoding="utf-8")
                     if (
                         ref["target"] != "native"
                         or not re.search(rf"RUN_TEST\(\s*{case}\s*\)", text)
                         or ref["case"] not in source_symbols(path)
                     ):
                         errors.append(f"invalid native case {identifier}: {relative}:{ref['case']}")
-                if kind == "manual" and ref["heading"] not in path.read_text().splitlines():
+                if (
+                    kind == "manual"
+                    and ref["heading"] not in path.read_text(encoding="utf-8").splitlines()
+                ):
                     errors.append(
                         f"invalid manual heading {identifier}: {relative}:{ref['heading']}"
                     )
@@ -394,15 +397,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     try:
-        register = json.loads((args.root / "specs/traceability.json").read_text())
+        register = json.loads((args.root / "specs/traceability.json").read_text(encoding="utf-8"))
         nodes = None if args.skip_collection else collect_nodes(args.root)
         errors = validate(register, args.root, nodes)
         report = args.root / "docs/traceability.md"
         expected = render(register) if not errors else ""
         if not errors and args.command == "generate":
             report.parent.mkdir(parents=True, exist_ok=True)
-            report.write_text(expected)
-        elif not errors and (not report.exists() or report.read_text() != expected):
+            report.write_text(expected, encoding="utf-8")
+        elif not errors and (not report.exists() or report.read_text(encoding="utf-8") != expected):
             errors.append("generated report is stale; run generate")
         if errors:
             print("\n".join(errors), file=sys.stderr)

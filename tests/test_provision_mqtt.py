@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from iot_home import provision_mqtt
@@ -79,6 +80,7 @@ def test_profile_validation_rejects_unsafe_values(field: str, value, message: st
         provision_mqtt.build_profile(**values)
 
 
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX file permission bits")
 def test_password_file_requires_private_permissions(tmp_path: Path) -> None:
     password_file = tmp_path / "password"
     password_file.write_text(f"{TEST_PASSWORD}\n", encoding="utf-8")
@@ -102,7 +104,7 @@ def test_usb_serial_writes_are_paced_in_bounded_chunks(monkeypatch) -> None:
         return len(payload)
 
     monkeypatch.setattr(os, "write", fake_write)
-    monkeypatch.setattr(provision_mqtt.termios, "tcdrain", drains.append)
+    monkeypatch.setattr(provision_mqtt, "termios", SimpleNamespace(tcdrain=drains.append))
     monkeypatch.setattr(provision_mqtt.time, "sleep", pauses.append)
 
     channel.write(b"x" * 600)

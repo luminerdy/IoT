@@ -14,7 +14,9 @@ from scripts import check_traceability as trace
 @pytest.fixture
 def register_tree(tmp_path):
     (tmp_path / "specs").mkdir()
-    (tmp_path / "specs/01-contract.md").write_text("**FR-001 — Synthetic identity** `MUST`\n")
+    (tmp_path / "specs/01-contract.md").write_text(
+        "**FR-001 — Synthetic identity** `MUST`\n", encoding="utf-8"
+    )
     entry = {
         **trace.discover(tmp_path)[0],
         "lifecycle": "active",
@@ -161,7 +163,7 @@ def test_cli_generates_deterministic_report_and_rejects_stale_report(register_tr
     generated = subprocess.run(command + ["generate"], text=True, capture_output=True)
     assert generated.returncode == 0, generated.stderr
     report = root / "docs/traceability.md"
-    text = report.read_text()
+    text = report.read_text(encoding="utf-8")
     assert "not product compliance" in text
     assert "missing-mapping" in text
     assert "FR-001" in text
@@ -209,7 +211,9 @@ def test_malformed_schema_is_reported_not_crashed(register_tree, change):
 
 def test_duplicate_spec_definitions_and_feature_ids_are_rejected(register_tree):
     root, register = register_tree
-    (root / "specs/02-duplicate.md").write_text("**FR-001 — Duplicate definition**\n")
+    (root / "specs/02-duplicate.md").write_text(
+        "**FR-001 — Duplicate definition**\n", encoding="utf-8"
+    )
     register["features"] = [
         {
             "id": "repeat",
@@ -264,7 +268,8 @@ def test_discover_definitions_ignores_mentions_and_preserves_case(tmp_path):
         "# Contract\nMention FR-999 and **SEC-999** mid-line.\n"
         "**FR-030a — Sensor health** `SHOULD`\nSee FR-030.\n"
         "**API-024B — Weather** `MAY`\n**AC-019A** (FR-030a)\n"
-        "```\n**TEST-999 — Example, not a definition**\n```\n"
+        "```\n**TEST-999 — Example, not a definition**\n```\n",
+        encoding="utf-8",
     )
     found = trace.discover(tmp_path)
     assert [entry["id"] for entry in found] == ["FR-030a", "API-024B", "AC-019A"]

@@ -6,6 +6,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 EnvironmentFile=-/etc/iot-watchdog.env
+StateDirectory=pi-watchdog
 ExecStart=/usr/local/sbin/pi-watchdog
 Restart=always
 RestartSec=10

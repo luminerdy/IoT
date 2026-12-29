@@ -1,5 +1,14 @@
 # Progress Log
 
+## 2026-12-29
+
+Added simulated outage and restart tests, persistent relay cooldown and a
+maintenance inhibit. Reboot checks now report individual unit failures,
+timer readiness, job status and local SQLite restore health. Duplicate
+telemetry no longer rewrites device state or triggers deployment checks.
+Maintenance verifies the original ID ranges while permitting new appends.
+This entry describes candidate code, not live activation or S3 verification.
+
 ## 2026-11-09
 
 ### Specification Traceability Register — Phase 1

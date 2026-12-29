@@ -1,6 +1,12 @@
 # Current Status
 
-Last updated: 2026-08-16
+Candidate update: 2026-12-29. Deployment and backup status below are historical.
+
+The reliability candidate separates host loss from sensor failures, checks
+services and local restores individually, preserves offline state on replay
+and allows concurrent appends during maintenance. Compare deployed files,
+verify an off-site restore and observe the watchdog with relay disabled
+before changing production. No firmware change is required.
 
 This is the first file to read after a reboot, context switch, or long pause.
 

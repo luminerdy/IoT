@@ -159,3 +159,11 @@ fresh dashboard telemetry on the target version. A missing terminal status or
 failure to converge pauses expansion of the rollout. Firmware-download URLs
 must be verified from the sensor network; use a reachable LAN address when
 `.local` name resolution is not available to ESP32 clients.
+
+### Hub reliability regression cases
+
+Extend TEST-002 with replay after offline status and TEST-005 with a second
+writer, archive corruption and individual unit failures. For NFR-005 and
+NFR-011, simulate all gateway/ping/SSH/HTTP combinations, malformed and stale
+fleet data, cooldown after restart and maintenance inhibition. Unit tests must
+never actuate a real relay. A local test does not replace TEST-031.

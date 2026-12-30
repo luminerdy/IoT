@@ -65,3 +65,14 @@ field (API-010).
 **NFR-014 — Documentation currency** `SHOULD`
 Every externally observable behavior change updates the relevant spec file
 in the same PR (spec-first workflow, see roadmap R0).
+
+### Operational interpretation of NFR-005, NFR-007 and NFR-011
+
+Only consecutive samples with a working gateway and simultaneous loss of
+target ping, SSH and dashboard transport may qualify for relay recovery.
+A responding dashboard with stale, absent or invalid data is degraded, not
+unreachable. Maintenance resets qualification. The cooldown survives service
+restarts. Missing configuration, invalid state or failed state writes inhibit
+power cycling. FR-024 replay must preserve current device and deployment state.
+Post-reboot checks assess each required unit, the timer schedule, last job
+result and restored local archive separately from off-site verification.

@@ -226,7 +226,8 @@ def observed_ip(payload: dict) -> str | None:
     return candidate
 
 
-def record_telemetry(conn: sqlite3.Connection, payload: dict) -> None:
+def record_telemetry(conn: sqlite3.Connection, payload: dict) -> bool:
+    """Return whether this delivery inserted a new reading."""
     device_id = str(payload["deviceId"])
     location = payload.get("location")
     firmware_version = payload.get("firmwareVersion")
@@ -242,7 +243,7 @@ def record_telemetry(conn: sqlite3.Connection, payload: dict) -> None:
     ip = observed_ip(payload)
 
     with conn:
-        conn.execute(
+        inserted = conn.execute(
             """
             INSERT INTO readings (
                 device_id, location, sensor_type, temperature, humidity,
@@ -268,6 +269,8 @@ def record_telemetry(conn: sqlite3.Connection, payload: dict) -> None:
                 num_filtered_readings,
             ),
         )
+        if inserted.rowcount == 0:
+            return False
         conn.execute(
             """
             INSERT INTO devices (
@@ -302,6 +305,7 @@ def record_telemetry(conn: sqlite3.Connection, payload: dict) -> None:
                 num_filtered_readings,
             ),
         )
+    return True
 
 
 def record_status(conn: sqlite3.Connection, payload: dict) -> None:

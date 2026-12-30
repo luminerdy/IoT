@@ -115,7 +115,8 @@ def sign_firmware(path: Path, signing_key: Path) -> str:
     if not signing_key.is_file():
         raise SystemExit(f"OTA signing key not found: {signing_key}")
 
-    with tempfile.NamedTemporaryFile() as signature_file:
+    with tempfile.TemporaryDirectory() as folder:
+        signature_file = Path(folder) / "signature"
         subprocess.run(
             [
                 "openssl",
@@ -124,12 +125,12 @@ def sign_firmware(path: Path, signing_key: Path) -> str:
                 "-sign",
                 str(signing_key),
                 "-out",
-                signature_file.name,
+                str(signature_file),
                 str(path),
             ],
             check=True,
         )
-        return Path(signature_file.name).read_bytes().hex()
+        return signature_file.read_bytes().hex()
 
 
 def metadata_payload(*, sha256: str, build_number: int, version: str, size: int) -> bytes:
@@ -144,28 +145,12 @@ def sign_metadata(
     if not signing_key.is_file():
         raise SystemExit(f"OTA signing key not found: {signing_key}")
 
-    with (
-        tempfile.NamedTemporaryFile() as payload_file,
-        tempfile.NamedTemporaryFile() as signature_file,
-    ):
-        payload_file.write(
+    with tempfile.TemporaryDirectory() as folder:
+        payload_file = Path(folder) / "metadata"
+        payload_file.write_bytes(
             metadata_payload(sha256=sha256, build_number=build_number, version=version, size=size)
         )
-        payload_file.flush()
-        subprocess.run(
-            [
-                "openssl",
-                "dgst",
-                "-sha256",
-                "-sign",
-                str(signing_key),
-                "-out",
-                signature_file.name,
-                payload_file.name,
-            ],
-            check=True,
-        )
-        return Path(signature_file.name).read_bytes().hex()
+        return sign_firmware(payload_file, signing_key)
 
 
 def stage_firmware(args: argparse.Namespace) -> dict:

@@ -87,7 +87,7 @@ OTA signing key) — or the encrypted-repo risk explicitly accepted in a
 recorded decision. Restic's own repo password and env file are themselves
 key material under SEC-007 handling. Local SQLite backup retention pruning
 remains part of the rebuild target if it is not handled by an external
-cleanup job.
+cleanup job. See the combined job acceptance note below.
 
 **DATA-008 — OTA artifacts** `SHOULD` (R4)
 Staged firmware lives under `data/firmware/<version>/` containing
@@ -118,3 +118,10 @@ numeric `value`, and authoritative UTC `created_at`. The initial metric is
 internet weather is configured, the collector also samples
 `internet_outdoor_temperature_f` every 900 seconds for dashboard comparison
 against outdoor sensors.
+
+### DATA-007 combined job acceptance
+
+Require a fresh online export and record its checksum, reading count and
+latest receipt. Restore that export from the exact new S3 snapshot to
+scratch before reporting success or running retention. Failure must
+preserve previous recovery points.

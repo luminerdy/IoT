@@ -266,3 +266,13 @@ telemetry. Given a continuously healthy device, it reboots once after its
 deterministic 7–8 day interval with `recoveryReason=weekly_safety`. Device
 intervals differ by device ID, and neither timer can interrupt synchronous
 OTA application.
+
+### Operational checks for AC-008, AC-040, AC-040a and AC-041
+
+An offline status followed by a duplicate must stay offline. A legitimate
+append during optimization must pass, while removal from the original ID
+range must fail. A gzip containing arbitrary data cannot pass the local
+restore check. One inactive required service or an unscheduled maintenance
+timer must generate a warning. With relay enabled in simulation, only a
+complete uninterrupted target outage with gateway up reaches the threshold.
+A maintenance window, bad state or ongoing cooldown must prevent cycling.

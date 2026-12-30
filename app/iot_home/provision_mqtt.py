@@ -11,11 +11,15 @@ import re
 import select
 import ssl
 import stat
-import termios
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
+
+try:
+    import termios
+except ModuleNotFoundError:
+    termios = None
 
 DEVICE_ID_RE = re.compile(r"^esp32-[0-9a-f]{12}$")
 HOST_RE = re.compile(r"^[A-Za-z0-9.-]{1,253}$")
@@ -76,6 +80,8 @@ class UsbSerialChannel:
         self.buffer = b""
 
     def __enter__(self) -> UsbSerialChannel:
+        if termios is None:
+            raise RuntimeError("USB serial provisioning requires a POSIX host with termios")
         self.fd = os.open(self.path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
         attributes = termios.tcgetattr(self.fd)
         attributes[0] = 0

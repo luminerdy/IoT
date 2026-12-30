@@ -4,6 +4,32 @@ Phase 5 backup target: encrypted restic repository in S3 for project recovery, p
 
 ## Restic S3 Backup
 
+### Combined job candidate (2026-12-29)
+
+The new wrapper requires Python 3.11+, flock, restic with JSON backup summaries,
+and space for a temporary database and archive. Use a private log and the
+existing exported restic environment. Check the exclusion list and verify that
+the recovery password is independently accessible. The wrapper also excludes
+the project signing-key directory explicitly.
+
+1. Preserve the old scheduled script and cron entries. First run the new
+   Python helper alone with the backup environment loaded. It creates a
+   fresh local online export, uploads to the configured S3 repository and
+   restores that exact archive from the returned snapshot. It never prunes.
+2. Require a verified_s3_export record with snapshot, checksum, reading count
+   and latest receipt. Compare that receipt with the actual fleet. Old readings
+   can be restored perfectly even if the collector stopped. Check separately
+   that the snapshot includes the required mappings and private configuration.
+3. Only after that drill, install the new wrapper and helper together. Keep
+   the 02:15 schedule and retire the separate 02:05 cron entry during the same
+   switch. Keep the 03:05 maintenance timer and inspect both jobs the next day.
+   The lock covers export through retention. A failed upload or restore exits
+   before forget/prune. Preserve local archives on failure.
+4. To roll back, restore the original wrapper and both original cron entries.
+   The two-job schedule below describes the previous deployment. A checkout
+   update alone does not replace the live wrapper. A manual restic snapshot
+   alone is not a verified export.
+
 The Pi is configured to back up the IoT project to an encrypted restic repository in S3.
 
 Repository:

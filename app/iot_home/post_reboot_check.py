@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import argparse
-import gzip
 import json
 import re
 import sqlite3
 import subprocess
+import time
 import urllib.error
 import urllib.request
+import zlib
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,6 +22,7 @@ from .db import (
     init_db,
     record_monitoring_event,
 )
+from .db_maintenance import check_compressed_backup
 
 DEFAULT_BACKUP_DIR = Path("data/backups")
 WATCHDOG_RELAY_RE = re.compile(
@@ -92,22 +94,32 @@ def run_command(command: list[str], timeout: int = 20) -> subprocess.CompletedPr
     )
 
 
+def unit_state(unit: str) -> dict[str, str]:
+    try:
+        result = run_command(
+            [
+                "systemctl",
+                "show",
+                unit,
+                "--property=ActiveState,UnitFileState,Result,ExecMainExitTimestampMonotonic",
+            ]
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    if result.returncode:
+        return {}
+    return dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
+
+
+def ready(state: dict[str, str]) -> bool:
+    return state.get("ActiveState") == "active" and state.get("UnitFileState") == "enabled"
+
+
 def check_services(services: tuple[str, ...]) -> CheckResult:
-    active = run_command(["systemctl", "is-active", *services])
-    enabled = run_command(["systemctl", "is-enabled", *services])
-    ok = active.returncode == 0 and enabled.returncode == 0
-    return CheckResult(
-        "services",
-        ok,
-        "core services active and enabled" if ok else "one or more core services failed",
-        {
-            "services": list(services),
-            "active_returncode": active.returncode,
-            "active_stdout": active.stdout.strip().splitlines(),
-            "enabled_returncode": enabled.returncode,
-            "enabled_stdout": enabled.stdout.strip().splitlines(),
-        },
-    )
+    states = {unit: unit_state(unit) for unit in services}
+    failed = [unit for unit, state in states.items() if not ready(state)]
+    message = "check " + ", ".join(failed) if failed else "core services active and enabled"
+    return CheckResult("services", bool(states) and not failed, message, {"units": states})
 
 
 def check_dashboard(url: str) -> CheckResult:
@@ -116,9 +128,9 @@ def check_dashboard(url: str) -> CheckResult:
             rows = json.load(response)
     except (OSError, urllib.error.URLError, json.JSONDecodeError) as exc:
         return CheckResult("dashboard_api", False, f"dashboard API failed: {exc}", {"url": url})
-    if not isinstance(rows, list):
+    if not isinstance(rows, list) or not rows or not all(isinstance(row, dict) for row in rows):
         return CheckResult(
-            "dashboard_api", False, "dashboard API did not return a list", {"url": url}
+            "dashboard_api", False, "dashboard API returned no usable records", {"url": url}
         )
     stale = [row.get("location") or row.get("deviceId") for row in rows if row.get("stale")]
     offline = [row.get("location") or row.get("deviceId") for row in rows if not row.get("online")]
@@ -146,46 +158,41 @@ def check_database(db_path: Path) -> CheckResult:
 
 
 def check_latest_backup(backup_dir: Path) -> CheckResult:
-    backups = sorted(backup_dir.glob("iot-*.sqlite.gz"), key=lambda path: path.stat().st_mtime)
-    if not backups:
-        return CheckResult(
-            "latest_backup", False, "no SQLite backups found", {"backup_dir": str(backup_dir)}
-        )
-    latest = backups[-1]
     try:
-        with gzip.open(latest, "rb") as handle:
-            header = handle.read(100)
-    except OSError as exc:
-        return CheckResult(
-            "latest_backup",
-            False,
-            f"latest backup could not be read: {exc}",
-            {"backup": str(latest)},
+        latest = max(
+            backup_dir.glob("iot-*.sqlite.gz"), key=lambda p: p.stat().st_mtime, default=None
         )
+        if latest is None:
+            return CheckResult("latest_backup", False, "no local SQLite archive", {})
+        age = (time.time() - latest.stat().st_mtime) / 3600
+        check_compressed_backup(latest)
+    except (OSError, EOFError, RuntimeError, sqlite3.Error, zlib.error) as exc:
+        return CheckResult("latest_backup", False, f"local restore failed: {exc}", {})
+    current = 0 <= age <= 30
+    message = (
+        "local SQLite restore verified" if current else "local backup timestamp outside 30h window"
+    )
     return CheckResult(
-        "latest_backup",
-        bool(header),
-        f"latest backup readable: {latest.name}",
-        {"backup": str(latest), "bytes": latest.stat().st_size},
+        "latest_backup", current, message, {"backup": str(latest), "age_hours": round(age, 2)}
     )
 
 
 def check_db_maintenance() -> CheckResult:
-    result = run_command(
-        [
-            "systemctl",
-            "is-active",
-            "iot-home-db-maintenance.timer",
-            "iot-home-db-maintenance.service",
-        ]
-    )
-    ok = result.returncode in {0, 3} and "failed" not in result.stdout
-    return CheckResult(
-        "db_maintenance",
-        ok,
-        "database maintenance timer checked" if ok else "database maintenance status needs review",
-        {"returncode": result.returncode, "stdout": result.stdout.strip().splitlines()},
-    )
+    timer = unit_state("iot-home-db-maintenance.timer")
+    job = unit_state("iot-home-db-maintenance.service")
+    result = job.get("Result")
+    exit_time = job.get("ExecMainExitTimestampMonotonic", "")
+    ran = exit_time.isdigit() and int(exit_time) > 0
+    if not ready(timer):
+        message = "maintenance timer inactive or disabled"
+    elif result != "success" or job.get("ActiveState") == "failed":
+        message = "maintenance failed or result unavailable"
+    elif not ran:
+        message = "maintenance not yet verified since boot"
+    else:
+        message = "maintenance scheduled and last job succeeded"
+    ok = ready(timer) and ran and result == "success" and job.get("ActiveState") != "failed"
+    return CheckResult("db_maintenance", ok, message, {"timer": timer, "job": job})
 
 
 def overall_status(results: list[CheckResult]) -> str:

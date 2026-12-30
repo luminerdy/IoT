@@ -203,7 +203,9 @@ def main() -> None:
                     payload.get("location"),
                     locations,
                 )
-                record_telemetry(conn, payload)
+                if not record_telemetry(conn, payload):
+                    LOG.debug("Ignoring duplicate telemetry for %s", device_id)
+                    return
                 maybe_record_deployment(conn, args, payload)
                 LOG.info(
                     "Telemetry %s location=%s temp=%.1f humidity=%.1f",

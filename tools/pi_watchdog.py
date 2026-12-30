@@ -3,14 +3,19 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import logging
+import math
 import os
 import socket
 import subprocess
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
+from pathlib import Path
+from typing import NamedTuple
 
 LOG = logging.getLogger("pi-watchdog")
 
@@ -29,6 +34,7 @@ RECOVERY_COOLDOWN_SECONDS = max(600, int(os.getenv("WATCHDOG_RECOVERY_COOLDOWN_S
 RELAY_ENABLED = env_bool("WATCHDOG_RELAY_ENABLED")
 RELAY_GPIO = int(os.getenv("WATCHDOG_RELAY_GPIO", "17"))
 RELAY_OFF_SECONDS = max(5, int(os.getenv("WATCHDOG_RELAY_OFF_SECONDS", "15")))
+STATE = Path(os.getenv("STATE_DIRECTORY", "/var/lib/pi-watchdog"))
 
 
 def ping(host: str) -> bool:
@@ -49,23 +55,82 @@ def tcp_open(host: str, port: int) -> bool:
         return False
 
 
-def dashboard_health() -> tuple[bool, str]:
+class Dashboard(NamedTuple):
+    reachable: bool
+    fresh: bool
+    detail: str
+
+
+def dashboard_health() -> Dashboard:
     try:
-        with urllib.request.urlopen(DASHBOARD_URL, timeout=5) as response:
+        response = urllib.request.urlopen(DASHBOARD_URL, timeout=5)
+    except urllib.error.HTTPError as exc:
+        exc.close()
+        return Dashboard(True, False, f"dashboard HTTP {exc.code}")
+    except (OSError, http.client.HTTPException) as exc:
+        return Dashboard(False, False, f"dashboard request failed: {exc}")
+    try:
+        with response:
             rows = json.load(response)
-    except (OSError, urllib.error.URLError, json.JSONDecodeError) as exc:
-        return False, f"dashboard request failed: {exc}"
+    except (OSError, ValueError, RecursionError, http.client.HTTPException):
+        return Dashboard(True, False, "invalid or interrupted response")
     if not isinstance(rows, list) or not rows:
-        return False, "dashboard returned no devices"
-    ages = [row.get("ageSeconds") for row in rows if isinstance(row.get("ageSeconds"), int)]
-    if not ages:
-        return False, "dashboard returned no reading ages"
-    freshest = min(ages)
-    fresh_count = sum(age <= READING_MAX_AGE_SECONDS for age in ages)
-    required_fresh = max(1, len(rows) // 2)
-    if fresh_count < required_fresh:
-        return False, f"only {fresh_count}/{len(rows)} devices have fresh readings"
-    return True, f"{fresh_count}/{len(rows)} devices fresh, newest {freshest}s old"
+        return Dashboard(True, False, "dashboard returned no devices")
+    ages = []
+    for row in rows:
+        if isinstance(row, dict):
+            age = row.get("telemetryAgeSeconds", row.get("ageSeconds"))
+            if type(age) is int and age >= 0:
+                ages.append(age)
+    count = sum(age <= READING_MAX_AGE_SECONDS for age in ages)
+    return Dashboard(True, 2 * count >= len(rows), f"{count}/{len(rows)} devices fresh")
+
+
+def outage_count(
+    previous: int, gateway: bool, ping_ok: bool, ssh: bool, http_ok: bool, inhibited: bool
+) -> int:
+    if inhibited or not gateway or ping_ok or ssh or http_ok:
+        return 0
+    return previous + 1
+
+
+def inhibited() -> bool:
+    try:
+        host = urllib.parse.urlsplit(DASHBOARD_URL).hostname
+        if not host or host != TARGET_HOST.lower() or TARGET_HOST == GATEWAY_HOST:
+            return True
+        if RELAY_ENABLED and not os.getenv("WATCHDOG_TARGET_HOST"):
+            return True
+        (STATE / "maintenance").stat()
+        return True
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError):
+        return True
+
+
+def reserve_cycle(now: float) -> bool:
+    """Persist the reservation before touching GPIO, even if the service dies mid-cycle."""
+    stamp = STATE / "last-cycle"
+    try:
+        try:
+            last = float(stamp.read_text(encoding="ascii"))
+            if not math.isfinite(last) or last <= 0:
+                raise ValueError("invalid recovery timestamp")
+            if not recovery_cooldown_elapsed(last, now):
+                return False
+        except FileNotFoundError:
+            pass
+        pending = stamp.with_suffix(".tmp")
+        with pending.open("w", encoding="ascii") as handle:
+            handle.write(str(now))
+            handle.flush()
+            os.fsync(handle.fileno())
+        pending.replace(stamp)
+        return True
+    except (ValueError, OSError):
+        LOG.exception("Cannot verify or record cooldown; recovery inhibited")
+        return False
 
 
 def set_relay(active: bool) -> None:
@@ -92,10 +157,41 @@ def recovery_cooldown_elapsed(last_recovery: float | None, now: float) -> bool:
     return last_recovery is None or now - last_recovery >= RECOVERY_COOLDOWN_SECONDS
 
 
+def check_once(failures: int) -> int:
+    gateway_ok = ping(GATEWAY_HOST)
+    target_ping = ping(TARGET_HOST)
+    ssh_ok = tcp_open(TARGET_HOST, 22)
+    dashboard = dashboard_health()
+    blocked = inhibited()
+    count = outage_count(failures, gateway_ok, target_ping, ssh_ok, dashboard.reachable, blocked)
+    if failures and not count and gateway_ok and (target_ping or ssh_ok or dashboard.reachable):
+        LOG.info("Target recovered after %d failed checks", failures)
+    if gateway_ok and target_ping and ssh_ok and dashboard.fresh and not blocked:
+        LOG.info("Healthy: %s", dashboard.detail)
+    else:
+        LOG.warning(
+            "Failed check %d/%d: gateway=%s ping=%s ssh=%s http=%s inhibited=%s (%s)",
+            count,
+            FAILURES_BEFORE_RECOVERY,
+            gateway_ok,
+            target_ping,
+            ssh_ok,
+            dashboard.reachable,
+            blocked,
+            dashboard.detail,
+        )
+    if count >= FAILURES_BEFORE_RECOVERY:
+        if not RELAY_ENABLED:
+            LOG.warning("Recovery threshold reached; relay control is disabled")
+        elif not inhibited() and reserve_cycle(time.time()):
+            power_cycle()
+            return 0
+    return count
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     failures = 0
-    last_recovery: float | None = None
     if RELAY_ENABLED:
         set_relay(False)
     LOG.info(
@@ -107,36 +203,7 @@ def main() -> None:
     )
     while True:
         started = time.monotonic()
-        gateway_ok = ping(GATEWAY_HOST)
-        target_ping = ping(TARGET_HOST)
-        ssh_ok = tcp_open(TARGET_HOST, 22)
-        api_ok, api_detail = dashboard_health()
-        healthy = gateway_ok and target_ping and ssh_ok and api_ok
-        if healthy:
-            if failures:
-                LOG.info("Target recovered after %d failed checks", failures)
-            failures = 0
-            LOG.info("Healthy: %s", api_detail)
-        else:
-            failures += 1
-            LOG.warning(
-                "Failed check %d/%d: gateway=%s ping=%s ssh=%s api=%s (%s)",
-                failures,
-                FAILURES_BEFORE_RECOVERY,
-                gateway_ok,
-                target_ping,
-                ssh_ok,
-                api_ok,
-                api_detail,
-            )
-            cooldown_elapsed = recovery_cooldown_elapsed(last_recovery, time.monotonic())
-            if failures >= FAILURES_BEFORE_RECOVERY and gateway_ok and cooldown_elapsed:
-                if RELAY_ENABLED:
-                    power_cycle()
-                    last_recovery = time.monotonic()
-                    failures = 0
-                else:
-                    LOG.critical("Recovery threshold reached; relay control is disabled")
+        failures = check_once(failures)
         elapsed = time.monotonic() - started
         time.sleep(max(1, CHECK_INTERVAL_SECONDS - elapsed))
 

@@ -52,8 +52,30 @@ Its `pi-watchdog.service` checks PiServer once per minute and requires the
 gateway to remain reachable while PiServer ping, SSH, and dashboard checks all
 fail. Production relay recovery occurs after 10 consecutive failed checks.
 GPIO17 removes PiServer power for 15 seconds, then returns low to restore power.
-A one-hour cooldown applies between actual relay cycles; the first qualified
-recovery after watchdog startup is immediately eligible.
+The one-hour cooldown starts when a cycle is reserved. Install the updated
+unit with the script. Its StateDirectory provides /var/lib/pi-watchdog for
+the last-cycle timestamp. Unreadable or invalid state blocks relay recovery.
+The first qualified outage without a prior reservation is eligible.
+Set WATCHDOG_TARGET_HOST explicitly and use the same hostname or address in
+WATCHDOG_DASHBOARD_URL. A mismatch inhibits recovery. A responding HTTP
+endpoint counts as reachable even on error, invalid data or stale sensors.
+Missing gateway evidence or any working target probe resets the counter.
+
+Before planned downtime, create /var/lib/pi-watchdog/maintenance on the
+monitor and verify the log reports inhibited=True. Keep it present until
+the target is healthy, then remove only that marker. For a staged upgrade,
+keep the relay disabled and observe the new logic for a full day before
+considering activation. Preserve the previous unit, script and private
+configuration for rollback. Do not erase the cooldown to force a retry.
+
+After reboot, inspect each required service separately. An active timer
+without a completed job since boot reports unverified until checked again
+after the next run. An inactive one-shot after success is normal. The
+local check decompresses the newest SQLite archive into temporary storage,
+checks integrity and expected history tables, and warns outside a 30-hour
+window. This is not proof of an S3 restore. Record the remote snapshot ID
+and restore result separately. A passing reboot record describes that
+moment only. Inspect fresh telemetry and stale locations independently.
 
 Use read-only checks first:
 

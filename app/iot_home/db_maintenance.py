@@ -9,6 +9,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+import zlib
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,13 +30,14 @@ class MaintenanceResult:
 
 
 def _integrity_check(path: Path) -> str:
-    uri = f"file:{path.resolve()}?mode=ro"
+    uri = path.resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as conn:
         rows = conn.execute("PRAGMA integrity_check").fetchall()
     return "\n".join(str(row[0]) for row in rows)
 
 
-def _row_counts(conn: sqlite3.Connection) -> dict[str, int]:
+def _history_snapshot(conn: sqlite3.Connection) -> dict[str, tuple[int, int]]:
+    """Count and capture the last existing ID in a single query per table."""
     existing = {
         str(row[0]) for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
     }
@@ -43,7 +45,7 @@ def _row_counts(conn: sqlite3.Connection) -> dict[str, int]:
     if missing:
         raise RuntimeError(f"missing preserved tables: {', '.join(sorted(missing))}")
     return {
-        table: int(conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
+        table: conn.execute(f"SELECT COUNT(*), COALESCE(MAX(id), 0) FROM {table}").fetchone()
         for table in PRESERVED_TABLES
     }
 
@@ -55,7 +57,7 @@ def _newest_backup(backup_dir: Path) -> Path:
     return max(backups, key=lambda path: path.stat().st_mtime)
 
 
-def _check_compressed_backup(backup_path: Path) -> None:
+def check_compressed_backup(backup_path: Path) -> None:
     with tempfile.TemporaryDirectory(prefix="iot-db-maintenance-") as temp_dir:
         restored_path = Path(temp_dir) / "restored.sqlite"
         with gzip.open(backup_path, "rb") as source, restored_path.open("wb") as target:
@@ -63,6 +65,8 @@ def _check_compressed_backup(backup_path: Path) -> None:
         result = _integrity_check(restored_path)
         if result != "ok":
             raise RuntimeError(f"backup integrity check failed: {result}")
+        with closing(sqlite3.connect(restored_path)) as conn:
+            _history_snapshot(conn)
 
 
 def maintain_database(
@@ -86,14 +90,17 @@ def maintain_database(
         raise RuntimeError(f"database integrity check failed: {integrity}")
 
     with closing(sqlite3.connect(db_path)) as conn:
-        before = _row_counts(conn)
+        snapshot = _history_snapshot(conn)
         conn.execute("PRAGMA optimize")
-        after = _row_counts(conn)
-    if after != before:
-        raise RuntimeError(f"historical row counts changed: before={before}, after={after}")
-
+        before = {table: count for table, (count, _) in snapshot.items()}
+        after = {
+            table: conn.execute(
+                f"SELECT COUNT(*) FROM {table} WHERE id <= ?", (last_id,)
+            ).fetchone()[0]
+            for table, (_, last_id) in snapshot.items()
+        }
     backup_path = _newest_backup(backup_dir)
-    _check_compressed_backup(backup_path)
+    check_compressed_backup(backup_path)
     current_time = time.time() if now is None else now
     backup_age_hours = max(0.0, (current_time - backup_path.stat().st_mtime) / 3600)
 
@@ -104,6 +111,8 @@ def maintain_database(
     wal_bytes = wal_path.stat().st_size if wal_path.exists() else 0
 
     alerts: list[str] = []
+    if after != before:
+        alerts.append(f"historical row counts changed: before={before}, after={after}")
     if backup_age_hours > max_backup_age_hours:
         alerts.append(
             f"newest backup is {backup_age_hours:.1f}h old (limit {max_backup_age_hours:.1f}h)"
@@ -149,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
             min_free_percent=args.min_free_percent,
             max_database_bytes=int(args.max_database_gib * 1024**3),
         )
-    except (OSError, RuntimeError, sqlite3.Error) as exc:
+    except (OSError, EOFError, RuntimeError, sqlite3.Error, zlib.error) as exc:
         print(f"CRITICAL: {exc}", file=sys.stderr)
         return 2
 

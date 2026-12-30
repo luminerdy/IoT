@@ -23,8 +23,36 @@ jobs:
         run: ruff check app scripts tests tools
       - name: Ruff format
         run: ruff format --check app scripts tests tools
+      - name: Permit read-only isolated broker fixtures under AppArmor
+        run: |
+          if test -f /etc/apparmor.d/mosquitto; then
+            printf 'owner "%s/iot-tests/**" r,\nowner "%s/deploy/mosquitto/iot-home-per-device.acl" r,\n' \
+              "$RUNNER_TEMP" "$GITHUB_WORKSPACE" | sudo tee -a /etc/apparmor.d/local/mosquitto
+            sudo apparmor_parser -r /etc/apparmor.d/mosquitto
+          fi
       - name: Test Python with coverage
-        run: pytest
+        run: pytest --basetemp="$RUNNER_TEMP/iot-tests"
+      - name: Diagnose isolated broker confinement on failure
+        if: failure()
+        run: |
+          id
+          mosquitto -h
+          sudo python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          profiles = Path("/sys/kernel/security/apparmor/profiles")
+          if profiles.exists():
+              for line in profiles.read_text().splitlines():
+                  if "mosquitto" in line.lower():
+                      print("Loaded broker profile:", line)
+          result = subprocess.run(
+              ["journalctl", "--no-pager", "-k", "--since", "-10 minutes"],
+              capture_output=True, text=True, check=False,
+          )
+          for line in result.stdout.splitlines():
+              if "apparmor" in line.lower() and "mosquitto" in line.lower():
+                  print(line)
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
